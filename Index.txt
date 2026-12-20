@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>เช็กอินศูนย์วิทยบริการ (เรียลไทม์)</title>
+  <style>
+    :root { --bg:#f4f6f9; --card:#fff; --primary:#2563eb; --ok:#16a34a; --ok-bg:#dcfce7; --busy:#dc2626; --busy-bg:#fee2e2; --warn:#d97706; --text:#1e293b; --muted:#64748b; }
+    *,*::before,*::after { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Thai",sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); }
+    header { background:var(--primary); color:#fff; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; gap:12px; position:sticky; top:0; z-index:10; }
+    header h1 { margin:0; font-size:1.05rem; }
+    .pill { display:inline-flex; align-items:center; gap:6px; font-size:.78rem; background:rgba(255,255,255,.18); padding:4px 10px; border-radius:999px; margin-left:8px; }
+    .dot { width:8px; height:8px; border-radius:50%; background:#4ade80; }
+    .dot.off { background:#fbbf24; }
+    .user-badge { background:rgba(255,255,255,.2); padding:6px 12px; border-radius:20px; font-size:.85rem; display:flex; align-items:center; gap:8px; }
+    .logout-btn { background:transparent; border:1px solid rgba(255,255,255,.6); color:#fff; border-radius:12px; padding:2px 8px; font-size:.75rem; cursor:pointer; }
+    .container { max-width:840px; margin:0 auto; padding:20px; }
+    #login-screen { max-width:400px; margin:60px auto; background:var(--card); padding:28px; border-radius:16px; box-shadow:0 4px 20px rgba(0,0,0,.08); text-align:center; }
+    input[type="text"] { width:100%; padding:12px 14px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:1rem; margin:12px 0; }
+    .btn { width:100%; padding:11px; border:none; border-radius:10px; font-size:.92rem; font-weight:600; cursor:pointer; }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .btn-primary { background:var(--primary); color:#fff; }
+    .btn-danger { background:var(--busy); color:#fff; }
+    .btn-warning { background:var(--warn); color:#fff; }
+    .btn-secondary { background:#e2e8f0; color:var(--text); }
+    #active-seat-banner { background:linear-gradient(135deg,#1d4ed8,#3b82f6); color:#fff; padding:18px; border-radius:14px; margin-bottom:20px; display:none; }
+    .timer-display { font-size:1.6rem; font-weight:700; font-variant-numeric:tabular-nums; margin:8px 0; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(175px,1fr)); gap:14px; }
+    .card { background:var(--card); border-radius:14px; padding:16px; border:2px solid transparent; display:flex; flex-direction:column; justify-content:space-between; }
+    .card.available { border-color:#bbf7d0; }
+    .card.occupied { border-color:#fecaca; }
+    .card.mine { border-color:var(--primary); background:#eff6ff; }
+    .badge { display:inline-block; padding:3px 10px; border-radius:12px; font-size:.78rem; font-weight:600; margin:6px 0 10px; width:fit-content; }
+    .badge.ok { background:var(--ok-bg); color:var(--ok); }
+    .badge.busy { background:var(--busy-bg); color:var(--busy); }
+    .meta { font-size:.8rem; color:var(--muted); margin-bottom:12px; min-height:36px; }
+    .log-box { margin-top:24px; background:var(--card); border-radius:14px; padding:16px; }
+    .log-item { display:flex; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid #f1f5f9; font-size:.84rem; }
+    .log-item:last-child { border-bottom:none; }
+    .thumb { width:48px; height:48px; object-fit:cover; border-radius:8px; }
+    .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; justify-content:center; align-items:center; padding:20px; z-index:100; }
+    .modal { background:#fff; width:100%; max-width:410px; border-radius:16px; padding:22px; }
+    .preview { width:100%; max-height:220px; object-fit:cover; border-radius:10px; margin:10px 0 6px; display:none; }
+    .hidden { display:none !important; }
+  </style>
+</head>
+<body>
+  <div id="login-screen">
+    <h2 style="margin:0;color:var(--primary)">ศูนย์วิทยบริการ</h2>
+    <p style="color:var(--muted);font-size:.9rem">กรอกรหัสนักเรียนหรือชื่อ (1 บัญชีต่อ 1 โต๊ะ)</p>
+    <input type="text" id="username-input" placeholder="เช่น 65001 หรือ สมชาย">
+    <button class="btn btn-primary" onclick="login()">เข้าสู่ระบบ</button>
+  </div>
+
+  <div id="app-screen" class="hidden">
+    <header>
+      <div style="display:flex;align-items:center;flex-wrap:wrap">
+        <h1>เช็กอินโต๊ะห้องสมุด</h1>
+        <span class="pill"><span id="live-dot" class="dot off"></span><span id="live-text">โหมดในเครื่อง</span></span>
+      </div>
+      <div class="user-badge"><span id="display-user"></span><button class="logout-btn" onclick="logout()">ออก</button></div>
+    </header>
+    <div class="container">
+      <div id="active-seat-banner">
+        <div style="display:flex;justify-content:space-between;align-items:center"><strong id="active-seat-title"></strong><span>โต๊ะของคุณ</span></div>
+        <div class="timer-display" id="active-timer">00:00:00</div>
+        <button class="btn btn-danger" style="background:rgba(255,255,255,.2);border:1px solid #fff" onclick="checkoutMySeat()">เช็กเอาต์ออก</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:12px"><strong>ผังโต๊ะและห้องประชุม</strong><span id="summary-count" style="font-size:.85rem;color:var(--muted)"></span></div>
+      <div class="grid" id="seat-grid"></div>
+      <div class="log-box">
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px"><strong>หลักฐานการแจ้งโต๊ะว่างล่าสุด</strong><span id="log-mode" style="font-size:.78rem;color:var(--muted)"></span></div>
+        <div id="empty-logs" style="color:var(--muted);font-size:.85rem">ยังไม่มีรายการแจ้งโต๊ะว่าง</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="report-modal">
+    <div class="modal">
+      <h3 style="margin-top:0">ถ่ายรูปแจ้งโต๊ะว่าง</h3>
+      <p style="font-size:.88rem;color:var(--muted)">ยืนยันว่า <strong id="report-seat-name"></strong> ไม่มีคนนั่งอยู่จริง</p>
+      <input type="file" id="photo-input" accept="image/*" capture="environment" onchange="previewPhoto(event)" style="width:100%">
+      <img id="photo-preview" class="preview" alt="ตัวอย่าง">
+      <div id="photo-note" style="font-size:.82rem;margin-bottom:10px;min-height:18px"></div>
+      <div style="display:flex;gap:10px">
+        <button class="btn btn-secondary" onclick="closeReportModal()">ยกเลิก</button>
+        <button class="btn btn-warning" id="confirm-report-btn" onclick="submitReportEmpty()" disabled>ส่งรูปและรีเซ็ตว่าง</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const FIREBASE_DB_URL = 'https://console.firebase.google.com/project/rungpilin/database/rungpilin-default-rtdb/data/~2F';
+    const INITIAL_SEATS = [
+      { id:'T01', name:'โต๊ะ 01', status:'available', user:null, checkInTime:null },
+      { id:'T02', name:'โต๊ะ 02', status:'available', user:null, checkInTime:null },
+      { id:'T03', name:'โต๊ะ 03', status:'available', user:null, checkInTime:null },
+      { id:'T04', name:'โต๊ะ 04', status:'available', user:null, checkInTime:null },
+      { id:'MR1', name:'ห้องประชุม 1', status:'available', user:null, checkInTime:null },
+      { id:'MR2', name:'ห้องประชุม 2', status:'available', user:null, checkInTime:null }
+    ];
+    let seats = JSON.parse(localStorage.getItem('library_seats_data')) || INITIAL_SEATS;
+    let emptyLogs = JSON.parse(localStorage.getItem('library_empty_logs')) || [];
+    let currentUser = localStorage.getItem('library_current_user') || null;
+    let reportTargetId = null, pendingPhotoData = null, timerInterval = null, streamSource = null;
+
+    const isRealtime = () => Boolean(FIREBASE_DB_URL && FIREBASE_DB_URL.startsWith('https://'));
+    const setLive = (live, text) => { document.getElementById('live-dot').classList.toggle('off', !live); document.getElementById('live-text').textContent = text; document.getElementById('log-mode').textContent = live ? 'ซิงก์ Firebase' : 'เก็บในเครื่อง'; };
+    const saveLocal = () => { localStorage.setItem('library_seats_data', JSON.stringify(seats)); try { localStorage.setItem('library_empty_logs', JSON.stringify(emptyLogs.slice(0,10))); } catch(e){} };
+    const dbGet = (p) => fetch(`${FIREBASE_DB_URL}/${p}.json`).then(r => r.json());
+    const dbPut = (p, v) => fetch(`${FIREBASE_DB_URL}/${p}.json`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(v) });
+    const dbPost = (p, v) => fetch(`${FIREBASE_DB_URL}/${p}.json`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(v) });
+
+    function applySeats(data) {
+      if (!data) return;
+      seats = Array.isArray(data) ? data.filter(Boolean) : INITIAL_SEATS.map(d => ({...d, ...(data[d.id]||{})}));
+      saveLocal(); render();
+    }
+    function applyLogs(data) {
+      emptyLogs = data ? Object.values(data).sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,10) : [];
+      saveLocal(); renderLogs();
+    }
+    function startStream() {
+      if (!isRealtime()) return setLive(false, 'โหมดในเครื่อง');
+      dbGet('seats').then(async s => {
+        if (!s) { const m={}; INITIAL_SEATS.forEach(x=>m[x.id]=x); await dbPut('seats',m); s=m; }
+        applySeats(s); applyLogs(await dbGet('logs'));
+      });
+      if (streamSource) streamSource.close();
+      streamSource = new EventSource(`${FIREBASE_DB_URL}/.json`);
+      const refresh = async () => { setLive(true, 'เรียลไทม์'); applySeats(await dbGet('seats')); applyLogs(await dbGet('logs')); };
+      streamSource.addEventListener('put', refresh);
+      streamSource.addEventListener('patch', refresh);
+      streamSource.onerror = () => setLive(false, 'กำลังเชื่อมต่อใหม่...');
+    }
+    function init() {
+      if (!currentUser) return;
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-screen').classList.remove('hidden');
+      document.getElementById('display-user').textContent = currentUser;
+      render(); renderLogs();
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        const mine = seats.find(s=>s.status==='occupied'&&s.user===currentUser);
+        if (mine) document.getElementById('active-timer').textContent = fmt(Date.now()-mine.checkInTime);
+        seats.forEach(s => { const el = document.getElementById(`time-${s.id}`); if (s.status==='occupied' && el) el.textContent = `ใช้งานแล้ว ${fmt(Date.now()-s.checkInTime)}`; });
+      }, 1000);
+      startStream();
+    }
+    function login() { const v = document.getElementById('username-input').value.trim(); if (!v) return alert('กรุณากรอกรหัสหรือชื่อ'); currentUser=v; localStorage.setItem('library_current_user',v); init(); }
+    function logout() { currentUser=null; localStorage.removeItem('library_current_user'); clearInterval(timerInterval); if (streamSource) streamSource.close(); document.getElementById('app-screen').classList.add('hidden'); document.getElementById('login-screen').classList.remove('hidden'); }
+    const fmt = (ms) => { const s=Math.max(0,Math.floor(ms/1000)); return `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor((s%3600)/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; };
+    async function checkIn(id) {
+      if (isRealtime()) applySeats(await dbGet('seats'));
+      if (seats.find(s=>s.status==='occupied'&&s.user===currentUser)) return alert('1 บัญชีเช็กอินได้ 1 โต๊ะเท่านั้น');
+      const seat = seats.find(s=>s.id===id); if (!seat || seat.status!=='available') return alert('โต๊ะไม่ว่าง');
+      const upd = {...seat, status:'occupied', user:currentUser, checkInTime:Date.now()};
+      if (isRealtime()) await dbPut(`seats/${id}`, upd); else { Object.assign(seat,upd); saveLocal(); render(); }
+    }
+    async function checkoutMySeat() {
+      const mine = seats.find(s=>s.status==='occupied'&&s.user===currentUser);
+      if (!mine || !confirm(`เช็กเอาต์ออกจาก "${mine.name}"?`)) return;
+      const upd = {...mine, status:'available', user:null, checkInTime:null};
+      if (isRealtime()) await dbPut(`seats/${mine.id}`, upd); else { Object.assign(mine,upd); saveLocal(); render(); }
+    }
+    function openReportModal(id) { reportTargetId=id; pendingPhotoData=null; const s=seats.find(x=>x.id===id); document.getElementById('report-seat-name').textContent=s.name; document.getElementById('photo-input').value=''; document.getElementById('photo-preview').style.display='none'; document.getElementById('photo-note').textContent=''; document.getElementById('confirm-report-btn').disabled=true; document.getElementById('report-modal').style.display='flex'; }
+    function closeReportModal() { document.getElementById('report-modal').style.display='none'; reportTargetId=null; pendingPhotoData=null; }
+    function previewPhoto(e) {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader(); r.onload = ev => {
+        const img = new Image(); img.onload = () => {
+          const c = document.createElement('canvas'); const sc = Math.min(1,480/img.width);
+          c.width=Math.round(img.width*sc); c.height=Math.round(img.height*sc);
+          const ctx = c.getContext('2d'); ctx.drawImage(img,0,0,c.width,c.height);
+          const d = ctx.getImageData(0,0,c.width,c.height).data; let sum=0;
+          for (let i=0;i<d.length;i+=16) sum+=.299*d[i]+.587*d[i+1]+.114*d[i+2];
+          pendingPhotoData = c.toDataURL('image/jpeg',.55);
+          const prev = document.getElementById('photo-preview'); prev.src=pendingPhotoData; prev.style.display='block';
+          const ok = (sum/(d.length/16)) >= 15;
+          document.getElementById('photo-note').style.color = ok ? '#16a34a' : '#dc2626';
+          document.getElementById('photo-note').textContent = ok ? 'ตรวจสอบรูปแล้ว พร้อมรีเซ็ตเป็นว่าง' : 'รูปมืดเกินไป กรุณาถ่ายใหม่';
+          document.getElementById('confirm-report-btn').disabled = !ok;
+        }; img.src = ev.target.result;
+      }; r.readAsDataURL(f);
+    }
+    async function submitReportEmpty() {
+      if (!reportTargetId || !pendingPhotoData) return;
+      const s = seats.find(x=>x.id===reportTargetId);
+      const entry = { ts:Date.now(), seatName:s.name, previousUser:s.user||'-', reporter:currentUser||'ผู้ใช้', time:new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}), thumb:pendingPhotoData };
+      const upd = {...s, status:'available', user:null, checkInTime:null};
+      if (isRealtime()) await Promise.all([dbPut(`seats/${s.id}`,upd), dbPost('logs',entry)]);
+      else { Object.assign(s,upd); emptyLogs.unshift(entry); saveLocal(); renderLogs(); }
+      closeReportModal(); render();
+    }
+    function renderLogs() {
+      const box = document.getElementById('empty-logs');
+      box.innerHTML = emptyLogs.length ? emptyLogs.slice(0,5).map(i=>`<div class="log-item"><img class="thumb" src="${i.thumb}"><div><strong>${i.seatName}</strong> ถูกรีเซ็ตโดย ${i.reporter}<div style="color:var(--muted);font-size:.76rem">แทน ${i.previousUser} • ${i.time}</div></div></div>`).join('') : 'ยังไม่มีรายการแจ้งโต๊ะว่าง';
+    }
+    function render() {
+      const mine = seats.find(s=>s.status==='occupied'&&s.user===currentUser);
+      const banner = document.getElementById('active-seat-banner');
+      banner.style.display = mine ? 'block' : 'none';
+      if (mine) { document.getElementById('active-seat-title').textContent = `กำลังใช้งาน: ${mine.name}`; document.getElementById('active-timer').textContent = fmt(Date.now()-mine.checkInTime); }
+      document.getElementById('summary-count').textContent = `ว่าง ${seats.filter(s=>s.status==='available').length} / ${seats.length} โต๊ะ`;
+      document.getElementById('seat-grid').innerHTML = seats.map(s => {
+        const isMine = s.status==='occupied' && s.user===currentUser;
+        const btn = s.status==='available' ? `<button class="btn btn-primary" onclick="checkIn('${s.id}')">เช็กอินเข้าใช้งาน</button>`
+          : isMine ? `<button class="btn btn-danger" onclick="checkoutMySeat()">เช็กเอาต์ออก</button>`
+          : `<button class="btn btn-warning" onclick="openReportModal('${s.id}')">ถ่ายรูปแจ้งโต๊ะว่าง</button>`;
+        return `<div class="card ${s.status} ${isMine?'mine':''}"><div><strong>${s.name}</strong><div class="badge ${s.status==='available'?'ok':'busy'}">${s.status==='available'?'● ว่าง':'● ไม่ว่าง'}</div><div class="meta">${s.status==='available'?'พร้อมใช้งาน':`ผู้ใช้: ${s.user}<br><span id="time-${s.id}">ใช้งานแล้ว ${fmt(Date.now()-s.checkInTime)}</span>`}</div></div>${btn}</div>`;
+      }).join('');
+    }
+    init();
+  </script>
+</body>
+</html>
